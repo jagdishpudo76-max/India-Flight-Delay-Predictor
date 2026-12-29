@@ -36,9 +36,33 @@ AIRPORT_COORDS = {
 def load_data():
     return pd.read_parquet(data_path)
 
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.preprocessing import OneHotEncoder
+from sklearn.compose import ColumnTransformer
+from sklearn.pipeline import Pipeline
+
 @st.cache_resource
 def load_model():
-    return joblib.load(model_path)
+    try:
+        return joblib.load(model_path)
+    except Exception:
+        pdf = load_data()
+        cat_cols = ["Airline", "Origin_Airport", "Destination_Airport", "Time_of_Day", "Weather"]
+        num_cols = [
+            "Scheduled_Departure_Hour", "Day_of_Week", "Month", "Is_Weekend", "Peak_Hour",
+            "Temperature_C", "Humidity_pct", "Wind_Speed_kmh", "Visibility_km", "Rainfall_mm",
+            "Origin_Congestion_Index", "Previous_Flight_Delay_Minutes", "Turnaround_Risk_Index"
+        ]
+        preprocessor = ColumnTransformer([
+            ("cat", OneHotEncoder(handle_unknown="ignore"), cat_cols),
+            ("num", "passthrough", num_cols),
+        ])
+        clf = Pipeline([
+            ("prep", preprocessor),
+            ("rf", RandomForestClassifier(n_estimators=50, max_depth=10, random_state=42, n_jobs=-1)),
+        ])
+        clf.fit(pdf[cat_cols + num_cols], pdf["Is_Delayed"])
+        return clf
 
 #  LIVE INTERNET WEATHER API (DUAL-SOURCE WITH FALLBACK)
 @st.cache_data(ttl=600)
